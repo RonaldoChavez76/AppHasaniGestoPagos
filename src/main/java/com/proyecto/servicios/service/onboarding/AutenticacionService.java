@@ -13,4 +13,12 @@ public interface AutenticacionService {
     void cerrarSesion(String authorizationHeader);
 
     SesionActivaResponse consultarSesionActual(String authorizationHeader);
+
+    TotpEstadoResponse consultarEstadoTotp(String authorizationHeader);
+
+    TotpConfiguracionResponse configurarTotp(String authorizationHeader);
+
+    TotpEstadoResponse activarTotp(String authorizationHeader, TotpActivarRequest request);
+
+    TotpEstadoResponse desactivarTotp(String authorizationHeader, TotpDesactivarRequest request);
 }
