@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.proyecto.servicios.client.GestoPagoXmlProductsClient;
 import com.proyecto.servicios.entity.gestopago.GestoPagoToken;
+import com.proyecto.servicios.model.gestopago.GestoPagoCatalogEnricher;
 import com.proyecto.servicios.model.gestopago.GestoPagoLogoUrl;
 import com.proyecto.servicios.model.gestopago.GestoPagoProductDto;
 import com.proyecto.servicios.model.gestopago.GestoPagoProductListResponse;
@@ -112,19 +113,25 @@ public class GestoPagoProductServiceImpl implements GestoPagoProductService {
         for (GestoPagoProductXmlItem item : xmlResponse.getItems()) {
             GestoPagoProductDto product = new GestoPagoProductDto();
 
-            // Atributos completos del catálogo GestoPago
-            product.setServicio(item.getServicio());
+            GestoPagoCatalogEnricher.CatalogMetadata meta = GestoPagoCatalogEnricher.enriquecer(
+                    item.getIdProducto(),
+                    item.getProducto(),
+                    item.getServicio(),
+                    item.getIdServicio(),
+                    item.getTipoFront()
+            );
+            product.setServicio(meta.servicio());
             product.setProducto(item.getProducto());
-            product.setIdServicio(item.getIdServicio());
+            product.setIdServicio(meta.idServicio());
             product.setIdProducto(item.getIdProducto());
             product.setIdCatTipoServicio(item.getIdCatTipoServicio());
-            product.setTipoFront(item.getTipoFront());
+            product.setTipoFront(meta.tipoFront());
             product.setHasDigitoVerificador(item.getHasDigitoVerificador());
             product.setTipoReferencia(item.getTipoReferencia());
             product.setPrecio(item.getPrecio());
             product.setShowAyuda(item.getShowAyuda());
             product.setLegend(item.getLegend() != null ? item.getLegend().trim() : null);
-            product.setLogoUrl(GestoPagoLogoUrl.construir(logoBaseUrl, item.getIdServicio()));
+            product.setLogoUrl(GestoPagoLogoUrl.construirSeguro(logoBaseUrl, meta.idServicio(), item.getIdProducto()));
 
             // Campos estándar y de compatibilidad
             String id = item.getIdProducto() != null && !item.getIdProducto().isBlank()
