@@ -13,7 +13,16 @@ public final class GestoPagoLogoUrl {
             return null;
         }
         String idLimpio = idServicio.strip();
-        if (idLimpio.isEmpty()) {
+        if (idLimpio.isEmpty() || !idLimpio.matches("^[0-9]+$")) {
+            return null;
+        }
+        int idNum;
+        try {
+            idNum = Integer.parseInt(idLimpio);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+        if (idNum <= 0) {
             return null;
         }
         String baseLimpia = baseUrl == null || baseUrl.isBlank() ? BASE_URL_DEFECTO : baseUrl.strip();
@@ -24,5 +33,17 @@ public final class GestoPagoLogoUrl {
             baseLimpia = BASE_URL_DEFECTO;
         }
         return baseLimpia + "/" + idLimpio + ".png";
+    }
+
+    public static String construirSeguro(String baseUrl, String idServicio, String productId) {
+        if (idServicio == null || idServicio.isBlank()) {
+            return null;
+        }
+        String idServLimpio = idServicio.strip();
+        String prodLimpio = productId != null ? productId.strip() : "";
+        if (!prodLimpio.isEmpty() && idServLimpio.equals(prodLimpio) && !GestoPagoCatalogEnricher.tieneLogoOficialVerificado(idServLimpio)) {
+            return null;
+        }
+        return construir(baseUrl, idServLimpio);
     }
 }

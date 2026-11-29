@@ -324,6 +324,71 @@ class GestoPagoTransaccionRechazadaTest {
         assertEquals("Saldo insuficiente en la cuenta 4229215075268914.", rechazadas.get(0).getMotivoRechazo());
     }
 
+    @Test
+    void traduceCodigo55OrigenValidoYCodigo44EnNuevasTransaccionesEHistorialExistente() {
+        GestoPagoSendTxXmlResponse xml55 = new GestoPagoSendTxXmlResponse();
+        xml55.setNumAutorizacion("-1");
+        GestoPagoSendTxXmlMensaje msg55 = new GestoPagoSendTxXmlMensaje();
+        msg55.setCodigo("55");
+        msg55.setTexto("Origen Valido");
+        xml55.setMensaje(msg55);
+
+        when(transactionClient.sendTxForm(anyString(), anyString(), any(MultiValueMap.class)))
+                .thenReturn(xml55);
+
+        GestoPagoTransaccionResponse resp55 = service.procesarRecarga(RecargaTelefonicaRequest.builder()
+                .idProducto(577)
+                .idServicio(577)
+                .telefono("5512345678")
+                .upc("TX_55_ORIGEN")
+                .build());
+
+        assertFalse(resp55.isExitoso());
+        assertEquals(EstadoTransaccion.RECHAZADA, resp55.getEstado());
+        assertEquals(108, resp55.getIdServicio());
+        assertTrue(resp55.getMotivoRechazo().contains("código 55 - IP de origen no autorizada"));
+        assertTrue(resp55.getMotivoRechazo().contains("lista blanca del distribuidor GestoPago"));
+        assertNotEquals("Origen Valido", resp55.getMensaje());
+
+        GestoPagoTransaccion historica55 = new GestoPagoTransaccion();
+        historica55.setUpc("TX1A20AD7B7784E");
+        historica55.setTipoOperacion("RECARGA");
+        historica55.setIdProducto(577);
+        historica55.setIdServicio(577);
+        historica55.setNombreProducto("Recarga $10");
+        historica55.setEstado("RECHAZADA");
+        historica55.setCodigoRespuesta("55");
+        historica55.setTextoRespuesta("Origen Valido");
+        historica55.setMotivoRechazo("Origen Valido");
+        historica55.setNumAutorizacion("-1");
+        historica55.setMontoPago(new BigDecimal("10.00"));
+
+        GestoPagoTransaccion historica44 = new GestoPagoTransaccion();
+        historica44.setUpc("TX1A2063B1A748B");
+        historica44.setTipoOperacion("PAGO_SERVICIO");
+        historica44.setIdProducto(12727);
+        historica44.setIdServicio(12727);
+        historica44.setNombreProducto("Tarjeta Regalo $1000");
+        historica44.setEstado("RECHAZADA");
+        historica44.setCodigoRespuesta("44");
+        historica44.setTextoRespuesta("Servicio no asignado");
+        historica44.setMotivoRechazo("Servicio no asignado");
+        historica44.setNumAutorizacion("-1");
+        historica44.setMontoPago(new BigDecimal("1000.00"));
+
+        when(transaccionRepository.findByUpc("TX1A20AD7B7784E")).thenReturn(Optional.of(historica55));
+        when(transaccionRepository.findByUpc("TX1A2063B1A748B")).thenReturn(Optional.of(historica44));
+
+        GestoPagoTransaccionResponse detalle55 = service.consultarTransaccionPorUpc("TX1A20AD7B7784E").orElseThrow();
+        assertTrue(detalle55.getMotivoRechazo().contains("IP de origen no autorizada"));
+        assertTrue(detalle55.getMotivoRechazo().contains("identificador de servicio coincidía con el ID de producto (577)"));
+        assertNotEquals("Origen Valido", detalle55.getMensaje());
+
+        GestoPagoTransaccionResponse detalle44 = service.consultarTransaccionPorUpc("TX1A2063B1A748B").orElseThrow();
+        assertTrue(detalle44.getMotivoRechazo().contains("código 44 - Servicio no asignado al distribuidor"));
+        assertNotEquals("Servicio no asignado", detalle44.getMensaje());
+    }
+
     private Cuenta cuenta(String numero, String estatus, BigDecimal saldo) {
         Cuenta c = new Cuenta();
         c.setId(1L);

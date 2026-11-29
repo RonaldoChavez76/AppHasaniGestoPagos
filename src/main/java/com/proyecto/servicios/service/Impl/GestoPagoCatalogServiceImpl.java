@@ -4,6 +4,7 @@ import com.proyecto.servicios.client.GestoPagoXmlProductsClient;
 import com.proyecto.servicios.entity.gestopago.GestoPagoCatalogProduct;
 import com.proyecto.servicios.entity.gestopago.GestoPagoToken;
 import com.proyecto.servicios.model.ResponseDTO;
+import com.proyecto.servicios.model.gestopago.GestoPagoCatalogEnricher;
 import com.proyecto.servicios.model.gestopago.GestoPagoCatalogProductResponse;
 import com.proyecto.servicios.model.gestopago.GestoPagoLogoUrl;
 import com.proyecto.servicios.model.gestopago.GestoPagoProductXmlItem;
@@ -35,7 +36,7 @@ import java.util.Optional;
 @Slf4j
 public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
 
-    private static final String REDIS_KEY = "catalogoGestopago::catalogo-v4";
+    private static final String REDIS_KEY = "catalogoGestopago::catalogo-v5";
 
     private final GestoPagoXmlProductsClient productsClient;
     private final GestoPagoCatalogProductRepository catalogRepository;
@@ -330,6 +331,13 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
 
     private GestoPagoCatalogProductResponse toResponse(GestoPagoCatalogProduct producto) {
         boolean activo = producto.getActive() == null || Boolean.TRUE.equals(producto.getActive());
+        GestoPagoCatalogEnricher.CatalogMetadata meta = GestoPagoCatalogEnricher.enriquecer(
+                producto.getProductId(),
+                producto.getName(),
+                producto.getServicio(),
+                producto.getIdServicio(),
+                producto.getTipoFront()
+        );
         return new GestoPagoCatalogProductResponse(
                 producto.getId(),
                 producto.getProductId(),
@@ -339,11 +347,11 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
                 activo,
                 producto.getCreatedAt(),
                 producto.getUpdatedAt(),
-                producto.getServicio(),
-                producto.getIdServicio(),
-                producto.getTipoFront(),
+                meta.servicio(),
+                meta.idServicio(),
+                meta.tipoFront(),
                 producto.getLegend(),
-                GestoPagoLogoUrl.construir(logoBaseUrl, producto.getIdServicio())
+                GestoPagoLogoUrl.construirSeguro(logoBaseUrl, meta.idServicio(), producto.getProductId())
         );
     }
 

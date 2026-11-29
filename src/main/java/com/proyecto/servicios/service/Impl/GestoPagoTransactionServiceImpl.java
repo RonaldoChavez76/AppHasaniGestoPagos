@@ -151,6 +151,8 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 ? request.getUnidad().trim()
                 : defaultUnidad;
         String nombreProducto = obtenerNombreProducto(productoBd, request.getIdProducto());
+        Integer idServicioEfectivo = resolverIdServicioEfectivo(
+                request.getIdProducto(), request.getIdServicio(), productoBd, nombreProducto);
 
         Cuenta cuentaADebitar;
         try {
@@ -161,7 +163,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             registrarRechazoLocal(
                     TipoOperacionGestoPago.RECARGA,
                     request.getIdProducto(),
-                    request.getIdServicio(),
+                    idServicioEfectivo,
                     nombreProducto,
                     request.getTelefono(),
                     null,
@@ -177,7 +179,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
 
         GestoPagoSendTxPayload payload = GestoPagoSendTxPayload.builder()
                 .idProducto(request.getIdProducto())
-                .idServicio(request.getIdServicio())
+                .idServicio(idServicioEfectivo)
                 .telefono(request.getTelefono().trim())
                 .horaLocal(horaLocal)
                 .upc(upc)
@@ -205,17 +207,19 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 ? request.getTelefono().trim()
                 : TELEFONO_FIJO_SERVICIO;
         String nombreProducto = obtenerNombreProducto(productoBd, request.getIdProducto());
+        Integer idServicioEfectivo = resolverIdServicioEfectivo(
+                request.getIdProducto(), request.getIdServicio(), productoBd, nombreProducto);
 
         Cuenta cuentaADebitar;
         try {
             cuentaADebitar = validarYObtenerCuenta(request.getNumeroCuenta(), request.getMontoPago());
             validarSegundoFactorSiAplica(cuentaADebitar, request.getCodigo2FA());
-            validarReglaDuplicadoServicio(upc, request.getIdServicio(), request.getMontoPago());
+            validarReglaDuplicadoServicio(upc, idServicioEfectivo, request.getMontoPago());
         } catch (IllegalArgumentException | GestoPagoIntegrationException ex) {
             registrarRechazoLocal(
                     TipoOperacionGestoPago.PAGO_SERVICIO,
                     request.getIdProducto(),
-                    request.getIdServicio(),
+                    idServicioEfectivo,
                     nombreProducto,
                     telefono,
                     request.getReferencia(),
@@ -231,7 +235,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
 
         GestoPagoSendTxPayload payload = GestoPagoSendTxPayload.builder()
                 .idProducto(request.getIdProducto())
-                .idServicio(request.getIdServicio())
+                .idServicio(idServicioEfectivo)
                 .telefono(telefono)
                 .referencia(request.getReferencia().trim())
                 .montoPago(request.getMontoPago())
@@ -464,13 +468,13 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                         estado = EstadoTransaccion.EXITOSA;
                     } else if (xmlResponse.esDuplicada()) {
                         estado = EstadoTransaccion.DUPLICADA;
-                        motivoRechazo = construirMotivoRechazoXml(xmlResponse);
+                        motivoRechazo = construirMotivoRechazoXml(xmlResponse, payload);
                     } else if (xmlResponse.esTimeout()) {
                         estado = EstadoTransaccion.TIMEOUT;
-                        motivoRechazo = construirMotivoRechazoXml(xmlResponse);
+                        motivoRechazo = construirMotivoRechazoXml(xmlResponse, payload);
                     } else {
                         estado = EstadoTransaccion.RECHAZADA;
-                        motivoRechazo = construirMotivoRechazoXml(xmlResponse);
+                        motivoRechazo = construirMotivoRechazoXml(xmlResponse, payload);
                     }
                 } else {
                     estado = EstadoTransaccion.ERROR;
@@ -501,10 +505,10 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                             estado = EstadoTransaccion.EXITOSA;
                         } else if (xmlResponse != null && xmlResponse.esDuplicada()) {
                             estado = EstadoTransaccion.DUPLICADA;
-                            motivoRechazo = construirMotivoRechazoXml(xmlResponse);
+                            motivoRechazo = construirMotivoRechazoXml(xmlResponse, payload);
                         } else if (xmlResponse != null) {
                             estado = xmlResponse.esTimeout() ? EstadoTransaccion.TIMEOUT : EstadoTransaccion.RECHAZADA;
-                            motivoRechazo = construirMotivoRechazoXml(xmlResponse);
+                            motivoRechazo = construirMotivoRechazoXml(xmlResponse, payload);
                         } else {
                             estado = EstadoTransaccion.ERROR;
                             codigoFallback = "XML_VACIO";
@@ -894,23 +898,51 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
         return "DATOS_INV";
     }
 
-    private String construirMotivoRechazoXml(GestoPagoSendTxXmlResponse xmlResponse) {
-        String codigo = xmlResponse.obtenerCodigo();
-        String texto = xmlResponse.obtenerTextoMensaje();
-        boolean tieneCodigo = codigo != null && !codigo.isBlank();
-        boolean tieneTexto = texto != null && !texto.isBlank();
+    private String construirMotivoRechazoXml(GestoPagoSendTxXmlResponse xmlResponse, GestoPagoSendTxPayload payload) {
+        String traducido = GestoPagoMotivoRechazoTraductor.traducirDesdeXml(
+                xmlResponse.obtenerCodigo(),
+                xmlResponse.obtenerTextoMensaje(),
+                xmlResponse.getNumAutorizacion(),
+                payload != null ? payload.getIdProducto() : null,
+                payload != null ? payload.getIdServicio() : null
+        );
+        return truncar(traducido, 500);
+    }
 
-        String detalle;
-        if (tieneCodigo && tieneTexto) {
-            detalle = "Rechazo de GestoPago (código " + codigo + "): " + texto.trim();
-        } else if (tieneTexto) {
-            detalle = texto.trim();
-        } else if (tieneCodigo) {
-            detalle = "Rechazo de GestoPago (código " + codigo + ").";
-        } else {
-            detalle = "Transacción rechazada por GestoPago sin detalle.";
+    private Integer resolverIdServicioEfectivo(
+            Integer idProducto,
+            Integer idServicioSolicitado,
+            GestoPagoCatalogProduct productoBd,
+            String nombreProducto
+    ) {
+        boolean requiereResolucion = idServicioSolicitado == null
+                || idServicioSolicitado <= 0
+                || (idProducto != null && idProducto.equals(idServicioSolicitado));
+        if (!requiereResolucion) {
+            return idServicioSolicitado;
         }
-        return truncar(detalle, 500);
+        String idProdStr = idProducto != null ? String.valueOf(idProducto) : null;
+        String idServBd = productoBd != null ? productoBd.getIdServicio() : null;
+        String servicioBd = productoBd != null ? productoBd.getServicio() : null;
+        String tipoFrontBd = productoBd != null ? productoBd.getTipoFront() : null;
+
+        GestoPagoCatalogEnricher.CatalogMetadata meta = GestoPagoCatalogEnricher.enriquecer(
+                idProdStr,
+                nombreProducto,
+                servicioBd,
+                idServBd,
+                tipoFrontBd
+        );
+        if (meta.idServicio() != null && meta.idServicio().matches("^[0-9]+$")) {
+            try {
+                int resuelto = Integer.parseInt(meta.idServicio());
+                if (resuelto > 0) {
+                    return resuelto;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return idServicioSolicitado;
     }
 
     private String sufijoDetalle(String detail) {
@@ -943,9 +975,22 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
 
         boolean exitoso = EstadoTransaccion.EXITOSA.name().equals(entidad.getEstado());
         String nombreProducto = resolverNombreProducto(entidad);
-        String motivo = exitoso ? null : (entidad.getMotivoRechazo() != null
-                ? entidad.getMotivoRechazo()
-                : entidad.getTextoRespuesta());
+        String motivo = exitoso
+                ? null
+                : GestoPagoMotivoRechazoTraductor.enriquecerMotivoRegistrado(
+                        entidad.getCodigoRespuesta(),
+                        entidad.getTextoRespuesta(),
+                        entidad.getMotivoRechazo(),
+                        entidad.getNumAutorizacion(),
+                        entidad.getIdProducto(),
+                        entidad.getIdServicio()
+                );
+        String mensajePublico = GestoPagoMotivoRechazoTraductor.enriquecerMensajePublico(
+                exitoso,
+                entidad.getCodigoRespuesta(),
+                entidad.getTextoRespuesta(),
+                motivo
+        );
 
         return GestoPagoTransaccionResponse.builder()
                 .upc(entidad.getUpc())
@@ -956,7 +1001,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .exitoso(exitoso)
                 .estado(EstadoTransaccion.valueOf(entidad.getEstado()))
                 .codigo(entidad.getCodigoRespuesta())
-                .mensaje(entidad.getTextoRespuesta() != null ? entidad.getTextoRespuesta() : "Transacción registrada")
+                .mensaje(mensajePublico)
                 .motivoRechazo(motivo)
                 .idTx(entidad.getIdTx())
                 .numAutorizacion(entidad.getNumAutorizacion())
@@ -978,9 +1023,22 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
 
     private GestoPagoTransaccionResponse mapearEntidadARespuesta(GestoPagoTransaccion entidad) {
         boolean exitoso = EstadoTransaccion.EXITOSA.name().equals(entidad.getEstado());
-        String motivo = exitoso ? null : (entidad.getMotivoRechazo() != null
-                ? entidad.getMotivoRechazo()
-                : entidad.getTextoRespuesta());
+        String motivo = exitoso
+                ? null
+                : GestoPagoMotivoRechazoTraductor.enriquecerMotivoRegistrado(
+                        entidad.getCodigoRespuesta(),
+                        entidad.getTextoRespuesta(),
+                        entidad.getMotivoRechazo(),
+                        entidad.getNumAutorizacion(),
+                        entidad.getIdProducto(),
+                        entidad.getIdServicio()
+                );
+        String mensajePublico = GestoPagoMotivoRechazoTraductor.enriquecerMensajePublico(
+                exitoso,
+                entidad.getCodigoRespuesta(),
+                entidad.getTextoRespuesta(),
+                motivo
+        );
 
         return GestoPagoTransaccionResponse.builder()
                 .upc(entidad.getUpc())
@@ -991,7 +1049,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .exitoso(exitoso)
                 .estado(EstadoTransaccion.valueOf(entidad.getEstado()))
                 .codigo(entidad.getCodigoRespuesta())
-                .mensaje(entidad.getTextoRespuesta())
+                .mensaje(mensajePublico)
                 .motivoRechazo(motivo)
                 .idTx(entidad.getIdTx())
                 .numAutorizacion(entidad.getNumAutorizacion())
