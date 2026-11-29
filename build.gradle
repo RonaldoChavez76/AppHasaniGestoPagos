@@ -51,6 +51,8 @@ dependencies {
     // Mapeo (MapStruct)
     implementation 'org.mapstruct:mapstruct:1.6.3'
 
+    implementation 'com.google.zxing:core:3.5.3'
+
     // XML / JAXB (OpenFeign GestoPago)
     implementation 'org.glassfish.jaxb:jaxb-runtime:4.0.3'
     implementation 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.0'

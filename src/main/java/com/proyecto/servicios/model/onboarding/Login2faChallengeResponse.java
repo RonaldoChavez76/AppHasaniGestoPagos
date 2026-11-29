@@ -3,6 +3,8 @@ package com.proyecto.servicios.model.onboarding;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.util.List;
+
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "Respuesta del reto de segundo factor (2FA) previo a emitir el token de sesión")
 public record Login2faChallengeResponse(
@@ -31,7 +33,16 @@ public record Login2faChallengeResponse(
         Boolean correoEnviado,
 
         @Schema(description = "Correo destino enmascarado donde se envió el código OTP", example = "ch***5@gmail.com")
-        String correoDestinoEnmascarado
+        String correoDestinoEnmascarado,
+
+        @Schema(description = "Métodos 2FA disponibles para el usuario", example = "[\"TOTP\", \"EMAIL\"]")
+        List<String> metodosDisponibles,
+
+        @Schema(description = "Método 2FA recomendado por defecto", example = "TOTP")
+        String metodoRecomendado,
+
+        @Schema(description = "Indica si Google Authenticator (TOTP) está habilitado en la cuenta", example = "true")
+        Boolean totpHabilitado
 ) {
     public Login2faChallengeResponse(
             boolean requiere2FA,
@@ -42,6 +53,46 @@ public record Login2faChallengeResponse(
             long expiraEnSegundos,
             String mensaje
     ) {
-        this(requiere2FA, correo, numeroCuenta, plataforma, codigoOtp, expiraEnSegundos, mensaje, false, null);
+        this(
+                requiere2FA,
+                correo,
+                numeroCuenta,
+                plataforma,
+                codigoOtp,
+                expiraEnSegundos,
+                mensaje,
+                false,
+                null,
+                List.of("EMAIL"),
+                "EMAIL",
+                false
+        );
+    }
+
+    public Login2faChallengeResponse(
+            boolean requiere2FA,
+            String correo,
+            String numeroCuenta,
+            String plataforma,
+            String codigoOtp,
+            long expiraEnSegundos,
+            String mensaje,
+            Boolean correoEnviado,
+            String correoDestinoEnmascarado
+    ) {
+        this(
+                requiere2FA,
+                correo,
+                numeroCuenta,
+                plataforma,
+                codigoOtp,
+                expiraEnSegundos,
+                mensaje,
+                correoEnviado,
+                correoDestinoEnmascarado,
+                List.of("EMAIL"),
+                "EMAIL",
+                false
+        );
     }
 }

@@ -95,4 +95,66 @@ public class AuthController {
         SesionActivaResponse response = autenticacionService.consultarSesionActual(authorization);
         return ResponseEntity.ok(ApiResponse.success(200, "Sesión activa válida.", response));
     }
+
+    @GetMapping(value = "/totp/estado", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(
+            summary = "Consultar estado de Google Authenticator",
+            description = "Indica si el usuario autenticado tiene Google Authenticator (TOTP) vinculado y activado."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<ApiResponse<TotpEstadoResponse>> consultarEstadoTotp(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        TotpEstadoResponse response = autenticacionService.consultarEstadoTotp(authorization);
+        return ResponseEntity.ok(ApiResponse.success(200, "Estado de Google Authenticator consultado.", response));
+    }
+
+    @PostMapping(value = "/totp/configurar", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(
+            summary = "Generar secreto y código QR para Google Authenticator",
+            description = "Genera una clave secreta Base32 y su código QR otpauth para vincular la app Google Authenticator."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<ApiResponse<TotpConfiguracionResponse>> configurarTotp(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        TotpConfiguracionResponse response = autenticacionService.configurarTotp(authorization);
+        return ResponseEntity.ok(ApiResponse.success(
+                200,
+                "Código QR de Google Authenticator generado. Confírmalo con un código de 6 dígitos.",
+                response
+        ));
+    }
+
+    @PostMapping(value = "/totp/activar", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(
+            summary = "Confirmar y activar Google Authenticator",
+            description = "Valida el primer código de 6 dígitos generado por Google Authenticator para activar el método TOTP."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<ApiResponse<TotpEstadoResponse>> activarTotp(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody TotpActivarRequest request) {
+        TotpEstadoResponse response = autenticacionService.activarTotp(authorization, request);
+        return ResponseEntity.ok(ApiResponse.success(
+                200,
+                "Google Authenticator activado correctamente como método de acceso 2FA.",
+                response
+        ));
+    }
+
+    @PostMapping(value = "/totp/desactivar", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(
+            summary = "Desactivar Google Authenticator",
+            description = "Valida la contraseña actual del usuario y desvincula Google Authenticator de su cuenta."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<ApiResponse<TotpEstadoResponse>> desactivarTotp(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody TotpDesactivarRequest request) {
+        TotpEstadoResponse response = autenticacionService.desactivarTotp(authorization, request);
+        return ResponseEntity.ok(ApiResponse.success(
+                200,
+                "Google Authenticator desactivado correctamente.",
+                response
+        ));
+    }
 }
