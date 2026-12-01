@@ -2,8 +2,10 @@ package com.proyecto.servicios.service.Impl.catalogo;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.proyecto.servicios.model.catalogo.CodigoPostalResponse;
+import com.proyecto.servicios.model.catalogo.CorreoDisponibilidadResponse;
 import com.proyecto.servicios.model.catalogo.EstadoMunicipiosItem;
 import com.proyecto.servicios.model.catalogo.NacionalidadItem;
+import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.service.catalogo.CatalogoRegistroService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +29,7 @@ import java.util.regex.Pattern;
 public class CatalogoRegistroServiceImpl implements CatalogoRegistroService {
 
     private static final Pattern PATRON_CODIGO_POSTAL = Pattern.compile("^[0-9]{5}$");
+    private static final Pattern PATRON_CORREO = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private static final Pattern PATRON_DIACRITICOS = Pattern.compile("\\p{M}+");
 
     private static final List<EstadoMunicipiosItem> ESTADOS_MEXICO = List.of(
@@ -128,17 +131,28 @@ public class CatalogoRegistroServiceImpl implements CatalogoRegistroService {
 
     private final RestClient restClient;
     private final String zippopotamBaseUrl;
+    private final ClienteRepository clienteRepository;
 
     @Autowired
     public CatalogoRegistroServiceImpl(
-            @Value("${app.catalogos.zippopotam-base-url:https://api.zippopotam.us/mx}") String zippopotamBaseUrl
+            @Value("${app.catalogos.zippopotam-base-url:https://api.zippopotam.us/mx}") String zippopotamBaseUrl,
+            @Autowired(required = false) ClienteRepository clienteRepository
     ) {
-        this(crearRestClientPorDefecto(), zippopotamBaseUrl);
+        this(crearRestClientPorDefecto(), zippopotamBaseUrl, clienteRepository);
     }
 
     public CatalogoRegistroServiceImpl(RestClient restClient, String zippopotamBaseUrl) {
+        this(restClient, zippopotamBaseUrl, null);
+    }
+
+    public CatalogoRegistroServiceImpl(
+            RestClient restClient,
+            String zippopotamBaseUrl,
+            ClienteRepository clienteRepository
+    ) {
         this.restClient = restClient;
         this.zippopotamBaseUrl = zippopotamBaseUrl != null ? zippopotamBaseUrl.trim() : "https://api.zippopotam.us/mx";
+        this.clienteRepository = clienteRepository;
     }
 
     private static RestClient crearRestClientPorDefecto() {
@@ -201,6 +215,31 @@ public class CatalogoRegistroServiceImpl implements CatalogoRegistroService {
             log.warn("No fue posible consultar el código postal {} en el catálogo externo: {}", cp, ex.getMessage());
             return new CodigoPostalResponse(cp, false, "México", "", "", List.of(), List.of());
         }
+    }
+
+    @Override
+    public CorreoDisponibilidadResponse verificarCorreoDisponible(String correo) {
+        String limpio = correo != null ? correo.trim() : "";
+        if (limpio.length() < 6 || limpio.length() > 100 || !PATRON_CORREO.matcher(limpio).matches()) {
+            return new CorreoDisponibilidadResponse(
+                    limpio,
+                    false,
+                    "Ingresa un correo electrónico válido (6 a 100 caracteres)."
+            );
+        }
+        boolean existe = clienteRepository != null && clienteRepository.existsByCorreoIgnoreCase(limpio);
+        if (existe) {
+            return new CorreoDisponibilidadResponse(
+                    limpio,
+                    false,
+                    "Este correo electrónico ya está registrado en GestoPago."
+            );
+        }
+        return new CorreoDisponibilidadResponse(
+                limpio,
+                true,
+                "Correo electrónico disponible."
+        );
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.proyecto.servicios.controller;
 
 import com.proyecto.servicios.model.ApiResponse;
 import com.proyecto.servicios.model.catalogo.CodigoPostalResponse;
+import com.proyecto.servicios.model.catalogo.CorreoDisponibilidadResponse;
 import com.proyecto.servicios.model.catalogo.EstadoMunicipiosItem;
 import com.proyecto.servicios.model.catalogo.NacionalidadItem;
 import com.proyecto.servicios.service.catalogo.CatalogoRegistroService;
@@ -11,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -35,6 +37,15 @@ public class CatalogoRegistroController {
                 ? "Código postal consultado correctamente."
                 : "Código postal no encontrado en el catálogo externo.";
         return ResponseEntity.ok(ApiResponse.success(200, mensaje, respuesta));
+    }
+
+    @GetMapping(value = "/correo-disponible", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Verificar disponibilidad de correo electrónico para registro")
+    public ResponseEntity<ApiResponse<CorreoDisponibilidadResponse>> verificarCorreoDisponible(
+            @RequestParam String correo
+    ) {
+        CorreoDisponibilidadResponse respuesta = catalogoRegistroService.verificarCorreoDisponible(correo);
+        return ResponseEntity.ok(ApiResponse.success(200, respuesta.mensaje(), respuesta));
     }
 
     @GetMapping(value = "/estados", produces = MediaType.APPLICATION_JSON_VALUE)

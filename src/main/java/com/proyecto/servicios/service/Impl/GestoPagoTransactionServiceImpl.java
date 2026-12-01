@@ -39,6 +39,8 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
 
     private static final DateTimeFormatter HORA_LOCAL_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final String TELEFONO_FIJO_SERVICIO = "1111111111";
+    private static final String LEYENDA_TICKET_DEFECTO =
+            "Conserve su comprobante de pago para cualquier aclaración. Operación autorizada por GestoPago Digital.";
 
     private final GestoPagoTransactionClient transactionClient;
     private final GestoPagoTokenService tokenService;
@@ -739,8 +741,8 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
         }
         if (tipoOperacion == TipoOperacionGestoPago.PAGO_SERVICIO && payload.getTelefono() != null && payload.getTelefono().startsWith("#")) {
             mensaje.setPin("https://cutt.ly/SIMULACION-PIN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-            mensaje.setLegend("Conserve su comprobante de pago para cualquier aclaración.");
         }
+        mensaje.setLegend(LEYENDA_TICKET_DEFECTO);
         xml.setMensaje(mensaje);
         return xml;
     }
@@ -1092,11 +1094,18 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .telefono(entidad.getTelefono())
                 .referencia(entidad.getReferencia())
                 .pin(entidad.getPin())
-                .legend(entidad.getLegend())
+                .legend(resolverLeyenda(exitoso, entidad.getLegend()))
                 .numeroCuenta(entidad.getNumeroCuenta())
                 .nuevoSaldoCuenta(nuevoSaldoCuenta)
                 .fechaRegistro(entidad.getCreatedAt())
                 .build();
+    }
+
+    private String resolverLeyenda(boolean exitoso, String leyendaActual) {
+        if (leyendaActual != null && !leyendaActual.isBlank()) {
+            return leyendaActual.trim();
+        }
+        return exitoso ? LEYENDA_TICKET_DEFECTO : null;
     }
 
     private GestoPagoTransaccionResponse mapearEntidadARespuesta(GestoPagoTransaccion entidad) {
@@ -1140,7 +1149,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .telefono(entidad.getTelefono())
                 .referencia(entidad.getReferencia())
                 .pin(entidad.getPin())
-                .legend(entidad.getLegend())
+                .legend(resolverLeyenda(exitoso, entidad.getLegend()))
                 .numeroCuenta(entidad.getNumeroCuenta())
                 .fechaRegistro(entidad.getCreatedAt())
                 .build();
