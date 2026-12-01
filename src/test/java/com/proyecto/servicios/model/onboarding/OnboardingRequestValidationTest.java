@@ -204,9 +204,9 @@ class OnboardingRequestValidationTest {
     }
 
     @Test
-    void registroRechazaNombresApellidosMenoresATresLetrasYPasswordMayorADoce() {
+    void registroRechazaNombresApellidosMenoresADosLetrasYPasswordMayorADoce() {
         RegistroClienteRequest request = new RegistroClienteRequest(
-                "Li", "Yu", "Fe", "Ed",
+                "L", "Y", "F", "E",
                 LocalDate.now().minusYears(25),
                 "GODE561231HDFRRN09", "GODE561231GR8", "M", "Mexicana", "Soltero",
                 "li.yu@example.com", "5512345678", null, "Analista", "HP",
@@ -225,9 +225,9 @@ class OnboardingRequestValidationTest {
     }
 
     @Test
-    void registroAceptaNombresDeTresLetrasEstadoCortoYPasswordDeDoceCaracteres() {
+    void registroAceptaNombresDeDosLetrasEstadoCortoYPasswordDeDoceCaracteres() {
         RegistroClienteRequest request = new RegistroClienteRequest(
-                "Ana", "Luz", "Roa", "Gil",
+                "Li", "Yu", "Fe", "Ed",
                 LocalDate.now().minusYears(25),
                 "GODE561231HDFRRN09", "GODE561231GR8", "M", "Mexicana", "Soltero",
                 "ana.gil@example.com", "5512345678", null, "Analista", "HP",

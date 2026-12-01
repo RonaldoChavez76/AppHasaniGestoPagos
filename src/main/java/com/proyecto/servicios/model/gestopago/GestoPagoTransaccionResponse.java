@@ -90,5 +90,8 @@ public class GestoPagoTransaccionResponse {
 
     @Schema(description = "Fecha y hora de registro local", example = "2026-10-26T15:00:00")
     private LocalDateTime fechaRegistro;
+
+    @Schema(description = "Indica si el ticket de pago fue enviado al correo electrónico del cliente", example = "true")
+    private Boolean ticketEnviadoPorCorreo;
 }
 
