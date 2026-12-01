@@ -5,6 +5,7 @@ import com.proyecto.servicios.client.GestoPagoTransactionClient;
 import com.proyecto.servicios.entity.gestopago.GestoPagoCatalogProduct;
 import com.proyecto.servicios.entity.gestopago.GestoPagoToken;
 import com.proyecto.servicios.entity.gestopago.GestoPagoTransaccion;
+import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.entity.onboarding.Cuenta;
 import com.proyecto.servicios.model.gestopago.*;
 import com.proyecto.servicios.repositorys.gestopago.GestoPagoCatalogProductRepository;
@@ -13,6 +14,7 @@ import com.proyecto.servicios.repositorys.onboarding.CuentaRepository;
 import com.proyecto.servicios.service.GestoPagoCryptoService;
 import com.proyecto.servicios.service.GestoPagoTokenService;
 import com.proyecto.servicios.service.GestoPagoTransactionService;
+import com.proyecto.servicios.service.seguridad.EmailService;
 import com.proyecto.servicios.service.seguridad.TwoFactorAuthService;
 import feign.FeignException;
 import feign.RetryableException;
@@ -46,6 +48,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
     private final GestoPagoTransaccionRegistroService registroService;
     private final CuentaRepository cuentaRepository;
     private final TwoFactorAuthService twoFactorAuthService;
+    private final EmailService emailService;
     private final ObjectMapper objectMapper;
 
     private final Integer idDistribuidor;
@@ -65,6 +68,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             @org.springframework.beans.factory.annotation.Autowired(required = false) GestoPagoTransaccionRegistroService registroService,
             CuentaRepository cuentaRepository,
             @org.springframework.beans.factory.annotation.Autowired(required = false) TwoFactorAuthService twoFactorAuthService,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) EmailService emailService,
             ObjectMapper objectMapper,
             @Value("${gestopago.auth.id-distribuidor}") Integer idDistribuidor,
             @Value("${gestopago.auth.codigo-dispositivo}") String codigoDispositivo,
@@ -80,6 +84,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
         this.registroService = registroService;
         this.cuentaRepository = cuentaRepository;
         this.twoFactorAuthService = twoFactorAuthService;
+        this.emailService = emailService;
         this.objectMapper = objectMapper;
         this.idDistribuidor = idDistribuidor;
         this.codigoDispositivo = codigoDispositivo;
@@ -87,6 +92,27 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
         this.defaultUnidad = defaultUnidad;
         this.mockModeGlobal = mockModeGlobal;
         this.twoFactorRequired = twoFactorRequired;
+    }
+
+    public GestoPagoTransactionServiceImpl(
+            GestoPagoTransactionClient transactionClient,
+            GestoPagoTokenService tokenService,
+            GestoPagoCryptoService cryptoService,
+            GestoPagoCatalogProductRepository catalogProductRepository,
+            GestoPagoTransaccionRepository transaccionRepository,
+            GestoPagoTransaccionRegistroService registroService,
+            CuentaRepository cuentaRepository,
+            TwoFactorAuthService twoFactorAuthService,
+            ObjectMapper objectMapper,
+            Integer idDistribuidor,
+            String codigoDispositivo,
+            String apiKey,
+            String defaultUnidad,
+            boolean mockModeGlobal,
+            boolean twoFactorRequired) {
+        this(transactionClient, tokenService, cryptoService, catalogProductRepository,
+                transaccionRepository, registroService, cuentaRepository, twoFactorAuthService, null, objectMapper,
+                idDistribuidor, codigoDispositivo, apiKey, defaultUnidad, mockModeGlobal, twoFactorRequired);
     }
 
     public GestoPagoTransactionServiceImpl(
@@ -105,7 +131,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             boolean mockModeGlobal,
             boolean twoFactorRequired) {
         this(transactionClient, tokenService, cryptoService, catalogProductRepository,
-                transaccionRepository, null, cuentaRepository, twoFactorAuthService, objectMapper,
+                transaccionRepository, null, cuentaRepository, twoFactorAuthService, null, objectMapper,
                 idDistribuidor, codigoDispositivo, apiKey, defaultUnidad, mockModeGlobal, twoFactorRequired);
     }
 
@@ -123,7 +149,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             String defaultUnidad,
             boolean mockModeGlobal) {
         this(transactionClient, tokenService, cryptoService, catalogProductRepository,
-                transaccionRepository, null, cuentaRepository, null, objectMapper,
+                transaccionRepository, null, cuentaRepository, null, null, objectMapper,
                 idDistribuidor, codigoDispositivo, apiKey, defaultUnidad, mockModeGlobal, false);
     }
 
@@ -588,10 +614,62 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 jsonPayload, rawXml, numeroCuentaVinculada, montoOriginal, nombreProducto);
 
         GestoPagoTransaccionResponse respuesta = construirRespuesta(entidad, xmlResponse, montoOriginal, nuevoSaldoCuenta);
+        if (estado == EstadoTransaccion.EXITOSA && emailService != null && cuentaADebitar != null && cuentaADebitar.getCliente() != null) {
+            boolean ticketEnviado = enviarTicketPorCorreoSeguro(cuentaADebitar.getCliente(), respuesta);
+            respuesta.setTicketEnviadoPorCorreo(ticketEnviado);
+        } else {
+            respuesta.setTicketEnviadoPorCorreo(false);
+        }
         log.info("Transacción UPC={} procesada con estado={}, codigo={}",
                 entidad.getUpc(), respuesta.getEstado(), respuesta.getCodigo());
 
         return respuesta;
+    }
+
+    private boolean enviarTicketPorCorreoSeguro(Cliente cliente, GestoPagoTransaccionResponse respuesta) {
+        try {
+            String nombreCompleto = construirNombreCliente(cliente);
+            EmailService.DatosTicketPago datosTicket = new EmailService.DatosTicketPago(
+                    cliente.getCorreo(),
+                    nombreCompleto,
+                    respuesta.getTipoOperacion() != null ? respuesta.getTipoOperacion().name() : "",
+                    respuesta.getNombreProducto(),
+                    respuesta.getMonto(),
+                    respuesta.getComisionFormateada() != null ? respuesta.getComisionFormateada() : respuesta.getComision(),
+                    respuesta.getUpc(),
+                    respuesta.getIdTx(),
+                    respuesta.getNumAutorizacion(),
+                    respuesta.getTelefono(),
+                    respuesta.getReferencia(),
+                    respuesta.getPin(),
+                    respuesta.getLegend(),
+                    respuesta.getNumeroCuenta(),
+                    respuesta.getNuevoSaldoCuenta(),
+                    respuesta.getFecha()
+            );
+            EmailService.ResultadoEnvioCorreo resultado = emailService.enviarTicketPago(datosTicket);
+            return resultado != null && resultado.enviado();
+        } catch (Exception ex) {
+            log.warn("No fue posible enviar el ticket de pago UPC={} por correo: {}",
+                    respuesta.getUpc(), ex.getMessage());
+            return false;
+        }
+    }
+
+    private String construirNombreCliente(Cliente cliente) {
+        StringBuilder sb = new StringBuilder();
+        if (cliente.getPrimerNombre() != null && !cliente.getPrimerNombre().isBlank()) {
+            sb.append(cliente.getPrimerNombre().trim());
+        }
+        if (cliente.getSegundoNombre() != null && !cliente.getSegundoNombre().isBlank()) {
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(cliente.getSegundoNombre().trim());
+        }
+        if (cliente.getApellidoPaterno() != null && !cliente.getApellidoPaterno().isBlank()) {
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(cliente.getApellidoPaterno().trim());
+        }
+        return sb.isEmpty() ? "Cliente GestoPago" : sb.toString();
     }
 
     private Cuenta validarYObtenerCuenta(String numeroCuenta, BigDecimal montoRequerido) {
