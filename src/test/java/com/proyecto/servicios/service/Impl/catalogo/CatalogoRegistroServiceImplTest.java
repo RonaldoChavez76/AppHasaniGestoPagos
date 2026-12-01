@@ -1,9 +1,12 @@
 package com.proyecto.servicios.service.Impl.catalogo;
 
 import com.proyecto.servicios.model.catalogo.CodigoPostalResponse;
+import com.proyecto.servicios.model.catalogo.CorreoDisponibilidadResponse;
 import com.proyecto.servicios.model.catalogo.EstadoMunicipiosItem;
 import com.proyecto.servicios.model.catalogo.NacionalidadItem;
+import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -129,5 +132,29 @@ class CatalogoRegistroServiceImplTest {
             assertTrue(PATRON_OCUPACION.matcher(ocupacion).matches(), ocupacion);
             assertTrue(ocupacion.length() >= 3 && ocupacion.length() <= 80);
         }
+    }
+
+    @Test
+    void verificarCorreoDisponibleDebeReportarSiYaExisteONo() {
+        ClienteRepository repo = Mockito.mock(ClienteRepository.class);
+        Mockito.when(repo.existsByCorreoIgnoreCase("existente@correo.com")).thenReturn(true);
+        Mockito.when(repo.existsByCorreoIgnoreCase("nuevo@correo.com")).thenReturn(false);
+
+        CatalogoRegistroServiceImpl service = new CatalogoRegistroServiceImpl(
+                RestClient.builder().build(),
+                "https://api.zippopotam.us/mx",
+                repo
+        );
+
+        CorreoDisponibilidadResponse ocupado = service.verificarCorreoDisponible("existente@correo.com");
+        assertFalse(ocupado.disponible());
+        assertTrue(ocupado.mensaje().contains("ya está registrado"));
+
+        CorreoDisponibilidadResponse libre = service.verificarCorreoDisponible("nuevo@correo.com");
+        assertTrue(libre.disponible());
+        assertTrue(libre.mensaje().contains("disponible"));
+
+        CorreoDisponibilidadResponse invalido = service.verificarCorreoDisponible("mal");
+        assertFalse(invalido.disponible());
     }
 }

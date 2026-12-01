@@ -19,6 +19,8 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long>, JpaSpec
 
     boolean existsByCorreo(String correo);
 
+    boolean existsByCorreoIgnoreCase(String correo);
+
     boolean existsByCorreoAndIdNot(String correo, Long id);
 
     @Override
