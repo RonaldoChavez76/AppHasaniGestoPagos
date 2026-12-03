@@ -46,6 +46,9 @@ public class GestoPagoSendTxXmlResponse {
     @XmlElement(name = "legend")
     private String legendDirecto;
 
+    @XmlElement(name = "LEGEND")
+    private String legendDirectoMayus;
+
     @XmlElement(name = "MENSAJE")
     private GestoPagoSendTxXmlMensaje mensaje;
 
@@ -72,10 +75,18 @@ public class GestoPagoSendTxXmlResponse {
     }
 
     public String obtenerLegend() {
-        if (mensaje != null && mensaje.getLegend() != null && !mensaje.getLegend().isBlank()) {
-            return mensaje.getLegend().trim();
+        if (mensaje != null) {
+            if (mensaje.getLegend() != null && !mensaje.getLegend().isBlank()) {
+                return mensaje.getLegend().trim();
+            }
+            if (mensaje.getLegendMayus() != null && !mensaje.getLegendMayus().isBlank()) {
+                return mensaje.getLegendMayus().trim();
+            }
         }
-        return legendDirecto != null ? legendDirecto.trim() : null;
+        if (legendDirecto != null && !legendDirecto.isBlank()) {
+            return legendDirecto.trim();
+        }
+        return legendDirectoMayus != null ? legendDirectoMayus.trim() : null;
     }
 
     public boolean esExitosa() {

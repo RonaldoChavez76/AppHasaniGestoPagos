@@ -20,4 +20,13 @@ public class GestoPagoCatalogRefreshScheduler {
         log.info("Ejecutando tarea programada de actualización del catálogo GestoPago");
         catalogService.refreshCatalogFromExternalSource();
     }
+
+    @Scheduled(
+            initialDelayString = "${gestopago.catalog.initial-delay-ms:25000}",
+            fixedDelayString = "${gestopago.catalog.refresh-delay-ms:86400000}"
+    )
+    public void sincronizarAlInicio() {
+        log.info("Ejecutando sincronización inicial del catálogo GestoPago");
+        catalogService.refreshCatalogFromExternalSource();
+    }
 }

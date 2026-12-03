@@ -3,6 +3,7 @@ package com.proyecto.servicios.service.Impl.catalogo;
 import com.proyecto.servicios.model.catalogo.CodigoPostalResponse;
 import com.proyecto.servicios.model.catalogo.CorreoDisponibilidadResponse;
 import com.proyecto.servicios.model.catalogo.EstadoMunicipiosItem;
+import com.proyecto.servicios.model.catalogo.IngresoMensualItem;
 import com.proyecto.servicios.model.catalogo.NacionalidadItem;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import org.junit.jupiter.api.Test;
@@ -131,6 +132,15 @@ class CatalogoRegistroServiceImplTest {
         for (String ocupacion : ocupaciones) {
             assertTrue(PATRON_OCUPACION.matcher(ocupacion).matches(), ocupacion);
             assertTrue(ocupacion.length() >= 3 && ocupacion.length() <= 80);
+        }
+
+        List<IngresoMensualItem> ingresos = service.listarIngresosMensuales();
+        assertEquals(8, ingresos.size());
+        for (IngresoMensualItem ingreso : ingresos) {
+            assertNotNull(ingreso.etiqueta());
+            assertFalse(ingreso.etiqueta().isBlank());
+            assertNotNull(ingreso.valor());
+            assertTrue(ingreso.valor().signum() > 0);
         }
     }
 

@@ -285,6 +285,75 @@ public final class GestoPagoCatalogEnricher {
         return "2";
     }
 
+    public static String limpiarLeyenda(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String limpia = raw
+                .replaceAll("(?i)<br\\s*/?>", "\n")
+                .replace("\r", "")
+                .replaceAll("\n{3,}", "\n\n")
+                .trim();
+        return limpia.isEmpty() ? null : limpia;
+    }
+
+    public static String resolverLeyendaPorServicio(
+            String productIdRaw,
+            String nameRaw,
+            String servicioActual,
+            String idServicioActual,
+            String tipoFrontActual,
+            String leyendaActual
+    ) {
+        String real = limpiarLeyenda(leyendaActual);
+        if (real != null) {
+            return real;
+        }
+        CatalogMetadata meta = enriquecer(
+                productIdRaw,
+                nameRaw,
+                servicioActual,
+                idServicioActual,
+                tipoFrontActual
+        );
+        String servicio = meta.servicio() != null ? meta.servicio() : "GestoPago Servicios";
+        String nombre = noVacio(nameRaw) ? nameRaw.trim() : servicio;
+        return switch (servicio) {
+            case "Telcel" -> "Recarga Telcel aplicada en línea. Consulta tu saldo marcando *133# o en Mi Telcel (www.telcel.com). Para dudas o aclaraciones comunícate al *264 desde tu Telcel, al 800 710 5687 o escribe a servicioaclientes@telcel.com. Conserva tu comprobante y número de autorización.";
+            case "AT&T" -> "Recarga AT&T aplicada exitosamente. Consulta tu saldo marcando *611 o en la app Mi AT&T (www.att.com.mx). Para dudas o aclaraciones comunícate al *611 desde tu AT&T, al 800 101 0288 o en ayuda@att.com.mx. Conserva tu comprobante de pago.";
+            case "Movistar" -> "Recarga Movistar aplicada. Consulta tu saldo marcando *100# o en App Mi Movistar (www.movistar.com.mx). Para atención y aclaraciones llama al *611 o al 800 888 8366, o consulta soporte en clientes@movistar.com.mx. Conserva tu comprobante.";
+            case "Unefon" -> "Recarga Unefon aplicada en línea. Consulta tu saldo marcando *611 o en www.unefon.com.mx. Para dudas o aclaraciones llama al *611 desde tu Unefon o al 800 333 0611. Conserva tu comprobante y folio de autorización.";
+            case "Bait" -> "Recarga Bait aplicada correctamente. Consulta tu saldo en www.mibait.com o marcando *282#. Atención a clientes Bait: 800 288 2248 o soporte@mibait.com. Conserva tu comprobante de operación.";
+            case "Virgin Mobile" -> "Recarga Virgin Mobile aplicada. Consulta tu saldo en www.virginmobile.mx o en la app Virgin Mobile. Atención a clientes: *7625 o ayuda@virginmobile.mx.";
+            case "Pillofon" -> "Recarga Pillofon aplicada. Consulta tus beneficios en www.pillofon.mx o en la app Pillofon. Soporte y aclaraciones en soporte@pillofon.mx.";
+            case "CFE" -> "Pago de servicio CFE registrado. El abono se refleja conforme a los tiempos de Comisión Federal de Electricidad (hasta 48 horas hábiles). Para aclaraciones marca 071 o ingresa a www.cfe.mx con tu número de servicio y comprobante.";
+            case "Telmex" -> "Pago de recibo Telmex aplicado. Para aclaraciones sobre tu línea o saldo ingresa a Mi Telmex (www.telmex.com) o comunícate al 800 123 2222 conservando este comprobante y tu número de autorización.";
+            case "Izzi Telecom" -> "Pago de servicio izzi registrado. Tu pago se reflejará en tu estado de cuenta. Para dudas o aclaraciones comunícate al 800 120 5000 o ingresa a www.izzi.mx conservando tu comprobante.";
+            case "Aguakan" -> "Para cualquier duda o aclaración con tu pago, comunícate al servicio de Atención a clientes de AGUAKAN al teléfono 073 o en www.aguakan.com. No olvides conservar tu comprobante de pago.";
+            case "Aguas de Saltillo" -> "Para cualquier duda o aclaración con tu pago comunícate al número de teléfono 073 o ingresa al sitio de internet www.aguasdesaltillo.com. Conserva tu comprobante de pago.";
+            case "Amazon" -> "Para usar tu tarjeta ingresa a www.amazon.com.mx/gc/redeem/ e ingresa el código de tu tarjeta. Las tarjetas de regalo de Amazon.com.mx pueden ser utilizadas únicamente en productos participantes. Términos completos en www.amazon.com.mx/terminos_tr.";
+            case "Netflix" -> "Para comenzar a ver:\n1. Visita www.netflix.com/codigo\n2. Ingresa el código\nNo reembolsable. Términos en www.netflix.com.mx/terminostarjeta.";
+            case "Zeta Gas" -> "Para cualquier duda o aclaración con tu pago, comunícate al servicio de Atención a clientes de Zeta Gas al 800-011-ZETA (9382). Conserva tu comprobante.";
+            case "Sky" -> "Pago de servicio Sky registrado. El reflejo en tu cuenta puede tomar hasta 24 horas. Para aclaraciones comunícate al 55 5169 0000 o en www.sky.com.mx.";
+            case "Dish" -> "Pago de servicio Dish aplicado. Para aclaraciones sobre tu suscripción comunícate al 55 9628 3474 o ingresa a www.dish.com.mx conservando tu comprobante.";
+            case "Totalplay" -> "Pago de servicio Totalplay registrado. Para dudas o aclaraciones llama al 800 510 0510 o ingresa a www.totalplay.com.mx con tu número de cuenta y comprobante.";
+            case "Megacable" -> "Pago de servicio Megacable aplicado. Para soporte y aclaraciones llama al 33 9690 0000 o ingresa a www.megacable.com.mx conservando tu folio.";
+            case "Cinépolis" -> "Presenta tu folio en taquilla o ingrésalo en www.cinepolis.com o en la app Cinépolis para canjear tus boletos. Sujeto a disponibilidad y términos en www.cinepolis.com.";
+            case "Cinemex" -> "Canjea tu folio en taquilla, en www.cinemex.com o en la app Cinemex. Sujeto a disponibilidad y términos vigentes del complejo.";
+            case "Xbox" -> "Canjea tu código en redeem.microsoft.com o desde tu consola Xbox en Store > Canjear. No reembolsable. Consulta términos en microsoft.com/cardterms.";
+            case "PlayStation" -> "Canjea tu código en PlayStation Store desde tu consola o en store.playstation.com en la opción Canjear códigos. Términos en playstation.com/legal.";
+            case "Nintendo" -> "Canjea tu código en Nintendo eShop desde tu consola Nintendo Switch o en ec.nintendo.com/redeem. Términos en www.nintendo.com/es-mx.";
+            case "Spotify" -> "Canjea tu código en www.spotify.com/mx/redeem iniciando sesión en tu cuenta. No reembolsable. Términos en www.spotify.com/mx/legal/gift-card.";
+            case "Google Play" -> "Canjea tu código en Google Play Store o en play.google.com/redeem. Aplican términos de servicio de Google Play México en play.google.com/mx-card-terms.";
+            case "App Store" -> "Canjea tu tarjeta en App Store o en apple.com/redeem con tu Apple ID. Válida únicamente en compras en México. Términos en apple.com/mx/legal.";
+            case "Starbucks" -> "Presenta o registra tu código en la app Starbucks México o en sucursales participantes. Consulta términos en www.starbucks.com.mx.";
+            case "Uber" -> "Abre la app Uber, entra a Pago > Agregar fondos > Tarjeta de regalo e ingresa tu código. Términos en www.uber.com/legal.";
+            case "Avon" -> "Pago de factura Avon aplicado. Para aclaraciones sobre tu estado de cuenta comunícate al 55 1000 2866 o en www.avon.mx conservando tu comprobante.";
+            case "Infonavit" -> "Pago de crédito Infonavit registrado. El abono se refleja en tu estado de cuenta en Mi Cuenta Infonavit (micuenta.infonavit.org.mx). Aclaraciones en Infonatel: 800 008 3900.";
+            default -> "Operación de " + servicio + " (" + nombre + ") procesada correctamente a través de GestoPago. Conserva este comprobante y tu número de autorización para cualquier aclaración ante el proveedor del servicio.";
+        };
+    }
+
     private static boolean noVacio(String valor) {
         return valor != null && !valor.isBlank();
     }

@@ -203,8 +203,8 @@ public class BrevoEmailServiceImpl implements EmailService {
         }
 
         String bloqueLeyenda = tieneTexto(ticket.legend())
-                ? "<div style=\"margin-top:16px;padding:12px;border-radius:10px;background:#F8FAFC;border:1px solid #E2E8F0;font-size:12px;color:#475569;\">"
-                + "<strong>Leyenda:</strong> " + escaparHtml(ticket.legend().trim())
+                ? "<div style=\"margin-top:16px;padding:12px;border-radius:10px;background:#F8FAFC;border:1px solid #E2E8F0;font-size:12px;line-height:1.5;color:#475569;\">"
+                + "<strong>Leyenda:</strong> " + escaparHtml(ticket.legend().trim()).replace("\n", "<br/>")
                 + "</div>"
                 : "";
 

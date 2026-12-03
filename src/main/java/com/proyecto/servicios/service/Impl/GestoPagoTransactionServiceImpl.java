@@ -39,7 +39,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
 
     private static final DateTimeFormatter HORA_LOCAL_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final String TELEFONO_FIJO_SERVICIO = "1111111111";
-    private static final String LEYENDA_TICKET_DEFECTO =
+    private static final String LEYENDA_GENERICA_ANTIGUA =
             "Conserve su comprobante de pago para cualquier aclaración. Operación autorizada por GestoPago Digital.";
 
     private final GestoPagoTransactionClient transactionClient;
@@ -215,7 +215,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .build();
 
         return ejecutarTransaccion(TipoOperacionGestoPago.RECARGA, payload, montoTransaccion,
-                cuentaADebitar, request.getSimular(), nombreProducto);
+                cuentaADebitar, request.getSimular(), nombreProducto, productoBd);
     }
 
     @Override
@@ -273,7 +273,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .build();
 
         return ejecutarTransaccion(TipoOperacionGestoPago.PAGO_SERVICIO, payload, request.getMontoPago(),
-                cuentaADebitar, request.getSimular(), nombreProducto);
+                cuentaADebitar, request.getSimular(), nombreProducto, productoBd);
     }
 
     @Override
@@ -453,7 +453,8 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             BigDecimal montoOriginal,
             Cuenta cuentaADebitar,
             Boolean simularFlag,
-            String nombreProducto) {
+            String nombreProducto,
+            GestoPagoCatalogProduct productoBd) {
 
         String jsonPayload;
         try {
@@ -463,6 +464,8 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             throw new GestoPagoIntegrationException("Error serializando transacción", e);
         }
 
+        String leyendaProducto = resolverLeyendaProducto(
+                productoBd, payload.getIdProducto(), payload.getIdServicio(), nombreProducto);
         GestoPagoSendTxXmlResponse xmlResponse = null;
         EstadoTransaccion estado = EstadoTransaccion.ERROR;
         String rawXml = null;
@@ -474,7 +477,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
 
         if (usarMock) {
             log.info("Modo simulación (mock) activo para UPC={}. Generando respuesta simulada aprobada.", payload.getUpc());
-            xmlResponse = generarMockResponse(tipoOperacion, payload, montoOriginal);
+            xmlResponse = generarMockResponse(tipoOperacion, payload, montoOriginal, leyendaProducto);
             estado = EstadoTransaccion.EXITOSA;
         } else {
             try {
@@ -607,15 +610,16 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
         if (excepcionToken != null) {
             persistirFalloEjecucion(
                     tipoOperacion, payload, xmlResponse, estado, codigoFallback, motivoRechazo,
-                    jsonPayload, rawXml, numeroCuentaVinculada, montoOriginal, nombreProducto);
+                    jsonPayload, rawXml, numeroCuentaVinculada, montoOriginal, nombreProducto, leyendaProducto);
             throw excepcionToken;
         }
 
         GestoPagoTransaccion entidad = guardarTransaccionEnBaseDeDatos(
                 tipoOperacion, payload, xmlResponse, estado, codigoFallback, motivoRechazo,
-                jsonPayload, rawXml, numeroCuentaVinculada, montoOriginal, nombreProducto);
+                jsonPayload, rawXml, numeroCuentaVinculada, montoOriginal, nombreProducto, leyendaProducto);
 
-        GestoPagoTransaccionResponse respuesta = construirRespuesta(entidad, xmlResponse, montoOriginal, nuevoSaldoCuenta);
+        GestoPagoTransaccionResponse respuesta = construirRespuesta(
+                entidad, xmlResponse, montoOriginal, nuevoSaldoCuenta, productoBd);
         if (estado == EstadoTransaccion.EXITOSA && emailService != null && cuentaADebitar != null && cuentaADebitar.getCliente() != null) {
             boolean ticketEnviado = enviarTicketPorCorreoSeguro(cuentaADebitar.getCliente(), respuesta);
             respuesta.setTicketEnviadoPorCorreo(ticketEnviado);
@@ -718,7 +722,8 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
     private GestoPagoSendTxXmlResponse generarMockResponse(
             TipoOperacionGestoPago tipoOperacion,
             GestoPagoSendTxPayload payload,
-            BigDecimal montoOriginal) {
+            BigDecimal montoOriginal,
+            String leyendaProducto) {
 
         GestoPagoSendTxXmlResponse xml = new GestoPagoSendTxXmlResponse();
         long randomId = 100000000L + (long) (Math.random() * 900000000L);
@@ -742,7 +747,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
         if (tipoOperacion == TipoOperacionGestoPago.PAGO_SERVICIO && payload.getTelefono() != null && payload.getTelefono().startsWith("#")) {
             mensaje.setPin("https://cutt.ly/SIMULACION-PIN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         }
-        mensaje.setLegend(LEYENDA_TICKET_DEFECTO);
+        mensaje.setLegend(leyendaProducto);
         xml.setMensaje(mensaje);
         return xml;
     }
@@ -812,7 +817,8 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             String rawXml,
             String numeroCuenta,
             BigDecimal montoOriginal,
-            String nombreProducto) {
+            String nombreProducto,
+            String leyendaProducto) {
 
         GestoPagoTransaccion entidad = new GestoPagoTransaccion();
         entidad.setUpc(payload.getUpc());
@@ -842,7 +848,10 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             entidad.setComisionFormateada(xmlResponse.getComisionF());
             entidad.setFechaTransaccion(xmlResponse.getFecha());
             entidad.setPin(xmlResponse.obtenerPin());
-            entidad.setLegend(xmlResponse.obtenerLegend());
+            String legendXml = GestoPagoCatalogEnricher.limpiarLeyenda(xmlResponse.obtenerLegend());
+            entidad.setLegend(legendXml != null
+                    ? legendXml
+                    : (estado == EstadoTransaccion.EXITOSA ? leyendaProducto : null));
         } else {
             entidad.setCodigoRespuesta(truncar(codigoFallback, 10));
             entidad.setTextoRespuesta(truncar(motivoRechazo, 500));
@@ -862,11 +871,12 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             String rawXml,
             String numeroCuenta,
             BigDecimal montoOriginal,
-            String nombreProducto) {
+            String nombreProducto,
+            String leyendaProducto) {
 
         GestoPagoTransaccion entidad = construirEntidadTransaccion(
                 tipoOperacion, payload, xmlResponse, estado, codigoFallback, motivoRechazo,
-                rawRequest, rawXml, numeroCuenta, montoOriginal, nombreProducto);
+                rawRequest, rawXml, numeroCuenta, montoOriginal, nombreProducto, leyendaProducto);
         return transaccionRepository.save(entidad);
     }
 
@@ -881,10 +891,11 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             String rawXml,
             String numeroCuenta,
             BigDecimal montoOriginal,
-            String nombreProducto) {
+            String nombreProducto,
+            String leyendaProducto) {
         GestoPagoTransaccion entidad = construirEntidadTransaccion(
                 tipoOperacion, payload, xmlResponse, estado, codigoFallback, motivoRechazo,
-                rawRequest, rawXml, numeroCuenta, montoOriginal, nombreProducto);
+                rawRequest, rawXml, numeroCuenta, montoOriginal, nombreProducto, leyendaProducto);
         persistirEntidadAuditoria(entidad);
     }
 
@@ -938,7 +949,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
 
         GestoPagoTransaccion entidad = construirEntidadTransaccion(
                 tipoOperacion, payloadAudit, null, estado, codigoError, motivo,
-                rawRequest, null, cuentaLimpia, montoPago != null ? montoPago : BigDecimal.ZERO, nombreProducto);
+                rawRequest, null, cuentaLimpia, montoPago != null ? montoPago : BigDecimal.ZERO, nombreProducto, null);
         persistirEntidadAuditoria(entidad);
     }
 
@@ -1043,7 +1054,8 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
             GestoPagoTransaccion entidad,
             GestoPagoSendTxXmlResponse xmlResponse,
             BigDecimal montoOriginal,
-            BigDecimal nuevoSaldoCuenta) {
+            BigDecimal nuevoSaldoCuenta,
+            GestoPagoCatalogProduct productoBd) {
 
         BigDecimal montoFinal = montoOriginal;
         if (xmlResponse != null && xmlResponse.getMonto() != null) {
@@ -1094,22 +1106,63 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .telefono(entidad.getTelefono())
                 .referencia(entidad.getReferencia())
                 .pin(entidad.getPin())
-                .legend(resolverLeyenda(exitoso, entidad.getLegend()))
+                .legend(resolverLeyendaTransaccion(
+                        exitoso,
+                        entidad.getLegend(),
+                        productoBd,
+                        entidad.getIdProducto(),
+                        entidad.getIdServicio(),
+                        nombreProducto
+                ))
                 .numeroCuenta(entidad.getNumeroCuenta())
                 .nuevoSaldoCuenta(nuevoSaldoCuenta)
                 .fechaRegistro(entidad.getCreatedAt())
                 .build();
     }
 
-    private String resolverLeyenda(boolean exitoso, String leyendaActual) {
-        if (leyendaActual != null && !leyendaActual.isBlank()) {
-            return leyendaActual.trim();
+    private String resolverLeyendaProducto(
+            GestoPagoCatalogProduct productoBd,
+            Integer idProducto,
+            Integer idServicio,
+            String nombreProducto
+    ) {
+        GestoPagoCatalogProduct producto = productoBd;
+        if (producto == null && idProducto != null && catalogProductRepository != null) {
+            producto = catalogProductRepository.findByProductId(String.valueOf(idProducto)).orElse(null);
         }
-        return exitoso ? LEYENDA_TICKET_DEFECTO : null;
+        String pid = idProducto != null ? String.valueOf(idProducto) : (producto != null ? producto.getProductId() : null);
+        String nombre = (nombreProducto != null && !nombreProducto.isBlank())
+                ? nombreProducto
+                : (producto != null ? producto.getName() : null);
+        String servicio = producto != null ? producto.getServicio() : null;
+        String idServ = idServicio != null ? String.valueOf(idServicio) : (producto != null ? producto.getIdServicio() : null);
+        String tipoFront = producto != null ? producto.getTipoFront() : null;
+        String legendBd = producto != null ? producto.getLegend() : null;
+        return GestoPagoCatalogEnricher.resolverLeyendaPorServicio(
+                pid, nombre, servicio, idServ, tipoFront, legendBd);
+    }
+
+    private String resolverLeyendaTransaccion(
+            boolean exitoso,
+            String leyendaActual,
+            GestoPagoCatalogProduct productoBd,
+            Integer idProducto,
+            Integer idServicio,
+            String nombreProducto
+    ) {
+        String limpia = GestoPagoCatalogEnricher.limpiarLeyenda(leyendaActual);
+        if (limpia != null && !LEYENDA_GENERICA_ANTIGUA.equals(limpia)) {
+            return limpia;
+        }
+        if (!exitoso) {
+            return null;
+        }
+        return resolverLeyendaProducto(productoBd, idProducto, idServicio, nombreProducto);
     }
 
     private GestoPagoTransaccionResponse mapearEntidadARespuesta(GestoPagoTransaccion entidad) {
         boolean exitoso = EstadoTransaccion.EXITOSA.name().equals(entidad.getEstado());
+        String nombreProducto = resolverNombreProducto(entidad);
         String motivo = exitoso
                 ? null
                 : GestoPagoMotivoRechazoTraductor.enriquecerMotivoRegistrado(
@@ -1132,7 +1185,7 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .tipoOperacion(TipoOperacionGestoPago.valueOf(entidad.getTipoOperacion()))
                 .idProducto(entidad.getIdProducto())
                 .idServicio(entidad.getIdServicio())
-                .nombreProducto(resolverNombreProducto(entidad))
+                .nombreProducto(nombreProducto)
                 .exitoso(exitoso)
                 .estado(EstadoTransaccion.valueOf(entidad.getEstado()))
                 .codigo(entidad.getCodigoRespuesta())
@@ -1149,7 +1202,14 @@ public class GestoPagoTransactionServiceImpl implements GestoPagoTransactionServ
                 .telefono(entidad.getTelefono())
                 .referencia(entidad.getReferencia())
                 .pin(entidad.getPin())
-                .legend(resolverLeyenda(exitoso, entidad.getLegend()))
+                .legend(resolverLeyendaTransaccion(
+                        exitoso,
+                        entidad.getLegend(),
+                        null,
+                        entidad.getIdProducto(),
+                        entidad.getIdServicio(),
+                        nombreProducto
+                ))
                 .numeroCuenta(entidad.getNumeroCuenta())
                 .fechaRegistro(entidad.getCreatedAt())
                 .build();

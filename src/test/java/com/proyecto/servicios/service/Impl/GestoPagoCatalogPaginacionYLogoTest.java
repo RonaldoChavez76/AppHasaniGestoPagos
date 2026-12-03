@@ -52,7 +52,7 @@ class GestoPagoCatalogPaginacionYLogoTest {
         ValueOperations<String, Object> valueOps = Mockito.mock(ValueOperations.class);
 
         Mockito.when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        Mockito.when(valueOps.get("catalogoGestopago::catalogo-v5")).thenReturn(null);
+        Mockito.when(valueOps.get("catalogoGestopago::catalogo-v6")).thenReturn(null);
 
         GestoPagoCatalogProduct heredado = new GestoPagoCatalogProduct();
         heredado.setProductId("582");
@@ -93,7 +93,7 @@ class GestoPagoCatalogPaginacionYLogoTest {
         );
         Mockito.verify(repository).deleteAllInBatch();
         Mockito.verify(valueOps).set(
-                Mockito.eq("catalogoGestopago::catalogo-v5"),
+                Mockito.eq("catalogoGestopago::catalogo-v6"),
                 Mockito.any(),
                 Mockito.eq(Duration.ofMinutes(10))
         );
@@ -131,7 +131,7 @@ class GestoPagoCatalogPaginacionYLogoTest {
         }
 
         Mockito.when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        Mockito.when(valueOps.get("catalogoGestopago::catalogo-v5"))
+        Mockito.when(valueOps.get("catalogoGestopago::catalogo-v6"))
                 .thenReturn(ResponseDTO.success(0, "Desde Redis", productos));
 
         GestoPagoCatalogServiceImpl service = new GestoPagoCatalogServiceImpl(
@@ -185,7 +185,7 @@ class GestoPagoCatalogPaginacionYLogoTest {
         appStore.setActive(true);
 
         Mockito.when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        Mockito.when(valueOps.get("catalogoGestopago::catalogo-v5")).thenReturn(null);
+        Mockito.when(valueOps.get("catalogoGestopago::catalogo-v6")).thenReturn(null);
         Mockito.when(repository.findAll()).thenReturn(List.of(attRecarga, appStore));
         Mockito.when(tokenService.obtenerTokenActivo(83, "GPS83-TPV-17")).thenReturn(Optional.empty());
 

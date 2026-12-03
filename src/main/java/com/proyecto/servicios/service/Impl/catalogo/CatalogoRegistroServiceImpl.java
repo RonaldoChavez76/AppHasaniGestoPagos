@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.proyecto.servicios.model.catalogo.CodigoPostalResponse;
 import com.proyecto.servicios.model.catalogo.CorreoDisponibilidadResponse;
 import com.proyecto.servicios.model.catalogo.EstadoMunicipiosItem;
+import com.proyecto.servicios.model.catalogo.IngresoMensualItem;
 import com.proyecto.servicios.model.catalogo.NacionalidadItem;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.service.catalogo.CatalogoRegistroService;
@@ -14,6 +15,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -125,6 +127,17 @@ public class CatalogoRegistroServiceImpl implements CatalogoRegistroService {
             "Mercadotecnia / Comunicación",
             "Trabajo del hogar",
             "Jubilado / Pensionado"
+    );
+
+    private static final List<IngresoMensualItem> INGRESOS_MENSUALES = List.of(
+            new IngresoMensualItem("Menos de $5,000 MXN", new BigDecimal("4000.00")),
+            new IngresoMensualItem("$5,000 a $10,000 MXN", new BigDecimal("7500.00")),
+            new IngresoMensualItem("$10,001 a $15,000 MXN", new BigDecimal("12500.00")),
+            new IngresoMensualItem("$15,001 a $25,000 MXN", new BigDecimal("20000.00")),
+            new IngresoMensualItem("$25,001 a $40,000 MXN", new BigDecimal("32500.00")),
+            new IngresoMensualItem("$40,001 a $60,000 MXN", new BigDecimal("50000.00")),
+            new IngresoMensualItem("$60,001 a $100,000 MXN", new BigDecimal("80000.00")),
+            new IngresoMensualItem("Más de $100,000 MXN", new BigDecimal("120000.00"))
     );
 
     private static final Map<String, String> ALIAS_ESTADOS = crearAliasEstados();
@@ -255,6 +268,11 @@ public class CatalogoRegistroServiceImpl implements CatalogoRegistroService {
     @Override
     public List<String> listarOcupaciones() {
         return OCUPACIONES;
+    }
+
+    @Override
+    public List<IngresoMensualItem> listarIngresosMensuales() {
+        return INGRESOS_MENSUALES;
     }
 
     private String normalizarNombreEstado(String estadoCrudo) {

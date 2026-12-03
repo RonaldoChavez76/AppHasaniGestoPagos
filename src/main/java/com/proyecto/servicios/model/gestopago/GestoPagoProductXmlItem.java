@@ -40,6 +40,9 @@ public class GestoPagoProductXmlItem {
     @XmlElement(name = "legend")
     private String legend;
 
+    @XmlElement(name = "LEGEND")
+    private String legendMayus;
+
     public String getServicio() {
         return servicio;
     }
@@ -121,10 +124,21 @@ public class GestoPagoProductXmlItem {
     }
 
     public String getLegend() {
-        return legend;
+        if (legend != null && !legend.isBlank()) {
+            return legend;
+        }
+        return legendMayus;
     }
 
     public void setLegend(String legend) {
         this.legend = legend;
+    }
+
+    public String getLegendMayus() {
+        return legendMayus;
+    }
+
+    public void setLegendMayus(String legendMayus) {
+        this.legendMayus = legendMayus;
     }
 }
