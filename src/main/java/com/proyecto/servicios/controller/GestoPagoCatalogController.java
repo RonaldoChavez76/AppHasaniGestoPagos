@@ -8,6 +8,7 @@ import com.proyecto.servicios.service.GestoPagoCatalogService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -51,5 +52,17 @@ public class GestoPagoCatalogController {
         }
         return ResponseEntity.ok(ApiResponse.success(
                 HttpStatus.OK.value(), response.getMensaje(), response.getData()));
+    }
+
+    @PostMapping("/catalogo/sincronizar")
+    public ResponseEntity<ApiResponse<Integer>> sincronizarCatalogo() {
+        catalogService.refreshCatalogFromExternalSource();
+        ResponseDTO<List<GestoPagoCatalogProductResponse>> response = catalogService.consultarCatalogo();
+        int total = response.getData() != null ? response.getData().size() : 0;
+        return ResponseEntity.ok(ApiResponse.success(
+                HttpStatus.OK.value(),
+                "Catálogo GestoPago sincronizado correctamente.",
+                total
+        ));
     }
 }

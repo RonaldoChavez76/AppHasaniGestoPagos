@@ -4,6 +4,7 @@ import com.proyecto.servicios.model.ApiResponse;
 import com.proyecto.servicios.model.catalogo.CodigoPostalResponse;
 import com.proyecto.servicios.model.catalogo.CorreoDisponibilidadResponse;
 import com.proyecto.servicios.model.catalogo.EstadoMunicipiosItem;
+import com.proyecto.servicios.model.catalogo.IngresoMensualItem;
 import com.proyecto.servicios.model.catalogo.NacionalidadItem;
 import com.proyecto.servicios.service.catalogo.CatalogoRegistroService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -75,6 +76,16 @@ public class CatalogoRegistroController {
                 200,
                 "Catálogo de ocupaciones obtenido correctamente.",
                 catalogoRegistroService.listarOcupaciones()
+        ));
+    }
+
+    @GetMapping(value = "/ingresos-mensuales", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Listar rangos de ingreso mensual")
+    public ResponseEntity<ApiResponse<List<IngresoMensualItem>>> listarIngresosMensuales() {
+        return ResponseEntity.ok(ApiResponse.success(
+                200,
+                "Catálogo de ingresos mensuales obtenido correctamente.",
+                catalogoRegistroService.listarIngresosMensuales()
         ));
     }
 }

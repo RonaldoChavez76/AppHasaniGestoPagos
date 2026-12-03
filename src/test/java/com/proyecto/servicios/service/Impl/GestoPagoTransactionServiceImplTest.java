@@ -361,4 +361,32 @@ class GestoPagoTransactionServiceImplTest {
         assertEquals("AUTH123", resultado.get().getNumAutorizacion());
         assertTrue(resultado.get().isExitoso());
     }
+
+    @Test
+    void debeUsarLeyendaRealDelProductoYNoTextoGenericoEnSimulacion() {
+        GestoPagoCatalogProduct productoTelcel = new GestoPagoCatalogProduct();
+        productoTelcel.setProductId("582");
+        productoTelcel.setName("Recarga $10");
+        productoTelcel.setServicio("Telcel");
+        productoTelcel.setIdServicio("133");
+        productoTelcel.setTipoFront("1");
+        productoTelcel.setPrice(new BigDecimal("10.00"));
+        productoTelcel.setLegend("Atencion a clientes Telcel *264 o servicioaclientes@telcel.com");
+
+        when(catalogProductRepository.findByProductId("582")).thenReturn(Optional.of(productoTelcel));
+        when(transaccionRepository.save(any(GestoPagoTransaccion.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        RecargaTelefonicaRequest req = RecargaTelefonicaRequest.builder()
+                .idProducto(582)
+                .idServicio(133)
+                .telefono("5512345678")
+                .monto(new BigDecimal("10.00"))
+                .upc("UPC_LEY_582")
+                .simular(true)
+                .build();
+
+        GestoPagoTransaccionResponse response = transactionService.procesarRecarga(req);
+        assertEquals("Atencion a clientes Telcel *264 o servicioaclientes@telcel.com", response.getLegend());
+        assertFalse(response.getLegend().contains("Operación autorizada por GestoPago Digital"));
+    }
 }

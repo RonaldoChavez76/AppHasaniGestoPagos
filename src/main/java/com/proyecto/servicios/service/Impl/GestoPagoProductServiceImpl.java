@@ -130,7 +130,14 @@ public class GestoPagoProductServiceImpl implements GestoPagoProductService {
             product.setTipoReferencia(item.getTipoReferencia());
             product.setPrecio(item.getPrecio());
             product.setShowAyuda(item.getShowAyuda());
-            product.setLegend(item.getLegend() != null ? item.getLegend().trim() : null);
+            product.setLegend(GestoPagoCatalogEnricher.resolverLeyendaPorServicio(
+                    item.getIdProducto(),
+                    item.getProducto(),
+                    meta.servicio(),
+                    meta.idServicio(),
+                    meta.tipoFront(),
+                    item.getLegend()
+            ));
             product.setLogoUrl(GestoPagoLogoUrl.construirSeguro(logoBaseUrl, meta.idServicio(), item.getIdProducto()));
 
             // Campos estándar y de compatibilidad

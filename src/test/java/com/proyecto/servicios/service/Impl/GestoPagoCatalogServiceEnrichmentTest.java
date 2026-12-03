@@ -85,9 +85,35 @@ class GestoPagoCatalogServiceEnrichmentTest {
         assertEquals("Pago ABIB disponible", guardado.getLegend());
 
         Mockito.verify(valueOps).set(
-                Mockito.eq("catalogoGestopago::catalogo-v5"),
+                Mockito.eq("catalogoGestopago::catalogo-v6"),
                 Mockito.any(),
                 Mockito.eq(Duration.ofMinutes(10))
         );
+    }
+
+    @Test
+    void leyendaRealDeProductoTienePrioridadYProveedorDiferenciaTelcelDeAtt() {
+        String realLimpia = com.proyecto.servicios.model.gestopago.GestoPagoCatalogEnricher.resolverLeyendaPorServicio(
+                "7030",
+                "Netflix $300",
+                "Netflix",
+                "178",
+                "1",
+                "Para comenzar a ver: <br>1. Visita www.netflix.com/codigo<br/>2. Ingresa el codigo"
+        );
+        assertEquals(
+                "Para comenzar a ver: \n1. Visita www.netflix.com/codigo\n2. Ingresa el codigo",
+                realLimpia
+        );
+
+        String telcel = com.proyecto.servicios.model.gestopago.GestoPagoCatalogEnricher.resolverLeyendaPorServicio(
+                "582", "Recarga $10", "Telcel", "133", "1", null
+        );
+        String att = com.proyecto.servicios.model.gestopago.GestoPagoCatalogEnricher.resolverLeyendaPorServicio(
+                "577", "Recarga $10", "AT&T", "108", "1", null
+        );
+        assertTrue(telcel.contains("servicioaclientes@telcel.com"));
+        assertTrue(att.contains("ayuda@att.com.mx"));
+        assertNotEquals(telcel, att);
     }
 }

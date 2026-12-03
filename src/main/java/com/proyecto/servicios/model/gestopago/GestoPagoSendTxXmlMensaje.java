@@ -25,4 +25,7 @@ public class GestoPagoSendTxXmlMensaje {
 
     @XmlElement(name = "legend")
     private String legend;
+
+    @XmlElement(name = "LEGEND")
+    private String legendMayus;
 }

@@ -20,7 +20,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.data.redis.core.RedisTemplate;
 
 import java.text.Normalizer;
@@ -36,7 +38,7 @@ import java.util.Optional;
 @Slf4j
 public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
 
-    private static final String REDIS_KEY = "catalogoGestopago::catalogo-v5";
+    private static final String REDIS_KEY = "catalogoGestopago::catalogo-v6";
 
     private final GestoPagoXmlProductsClient productsClient;
     private final GestoPagoCatalogProductRepository catalogRepository;
@@ -46,6 +48,7 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
     private final Integer idDistribuidor;
     private final String codigoDispositivo;
     private final String logoBaseUrl;
+    private final TransactionTemplate transactionTemplate;
 
     public GestoPagoCatalogServiceImpl(
             GestoPagoXmlProductsClient productsClient,
@@ -64,7 +67,31 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
                 apiKey,
                 idDistribuidor,
                 codigoDispositivo,
-                GestoPagoLogoUrl.BASE_URL_DEFECTO
+                GestoPagoLogoUrl.BASE_URL_DEFECTO,
+                null
+        );
+    }
+
+    public GestoPagoCatalogServiceImpl(
+            GestoPagoXmlProductsClient productsClient,
+            GestoPagoCatalogProductRepository catalogRepository,
+            GestoPagoTokenService tokenService,
+            RedisTemplate<String, Object> redisTemplate,
+            String apiKey,
+            Integer idDistribuidor,
+            String codigoDispositivo,
+            String logoBaseUrl
+    ) {
+        this(
+                productsClient,
+                catalogRepository,
+                tokenService,
+                redisTemplate,
+                apiKey,
+                idDistribuidor,
+                codigoDispositivo,
+                logoBaseUrl,
+                null
         );
     }
 
@@ -77,7 +104,8 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
             @Value("${gestopago.auth.api-key}") String apiKey,
             @Value("${gestopago.auth.id-distribuidor}") Integer idDistribuidor,
             @Value("${gestopago.auth.codigo-dispositivo}") String codigoDispositivo,
-            @Value("${gestopago.products.logo-base-url:" + GestoPagoLogoUrl.BASE_URL_DEFECTO + "}") String logoBaseUrl
+            @Value("${gestopago.products.logo-base-url:" + GestoPagoLogoUrl.BASE_URL_DEFECTO + "}") String logoBaseUrl,
+            @Autowired(required = false) PlatformTransactionManager transactionManager
     ) {
         this.productsClient = productsClient;
         this.catalogRepository = catalogRepository;
@@ -87,6 +115,7 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
         this.idDistribuidor = idDistribuidor;
         this.codigoDispositivo = codigoDispositivo;
         this.logoBaseUrl = logoBaseUrl;
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
     @Override
@@ -95,12 +124,7 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
         log.info("Iniciando actualización programada del catálogo GestoPago");
 
         try {
-            String token = obtenerTokenActual();
-            GestoPagoProductXmlResponse response = productsClient.getProductListXml(
-                    "Bearer " + token,
-                    apiKey,
-                    "application/xml"
-            );
+            GestoPagoProductXmlResponse response = obtenerProductosXmlConReintento();
 
             List<GestoPagoProductXmlItem> items = response != null ? response.getItems() : List.of();
             if (items.isEmpty()) {
@@ -215,8 +239,14 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
         log.info("Flujo [2/3] Consultando base de datos PostgreSQL...");
         List<GestoPagoCatalogProduct> localProducts = catalogRepository.findAll();
         if (!localProducts.isEmpty()) {
-            boolean requiereEnriquecimiento = localProducts.stream()
+            boolean sinIdServicio = localProducts.stream()
                     .noneMatch(p -> p.getIdServicio() != null && !p.getIdServicio().isBlank());
+            boolean sinLeyenda = localProducts.stream()
+                    .noneMatch(p -> p.getLegend() != null && !p.getLegend().isBlank());
+            boolean mayoriaSinServicio = localProducts.stream()
+                    .filter(p -> p.getServicio() == null || p.getServicio().isBlank())
+                    .count() > localProducts.size() / 2;
+            boolean requiereEnriquecimiento = sinIdServicio || sinLeyenda || mayoriaSinServicio;
             if (requiereEnriquecimiento) {
                 Optional<List<GestoPagoCatalogProduct>> enriquecidos = intentarEnriquecerDesdeExterno();
                 if (enriquecidos.isPresent()) {
@@ -233,15 +263,9 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
         }
         log.info("Flujo [2/3] PostgreSQL vacío. Continuando con Nivel 3: API GestoPago...");
 
-        // 3. NIVEL 3: Consultar API externa de GestoPago
         log.info("Flujo [3/3] Consultando API externa de GestoPago...");
         try {
-            String token = obtenerTokenActual();
-            GestoPagoProductXmlResponse response = productsClient.getProductListXml(
-                    "Bearer " + token,
-                    apiKey,
-                    "application/xml"
-            );
+            GestoPagoProductXmlResponse response = obtenerProductosXmlConReintento();
             List<GestoPagoProductXmlItem> items = response != null ? response.getItems() : List.of();
             if (items.isEmpty()) {
                 log.warn("Flujo [3/3] La API de GestoPago no retornó productos.");
@@ -338,6 +362,14 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
                 producto.getIdServicio(),
                 producto.getTipoFront()
         );
+        String leyendaResuelta = GestoPagoCatalogEnricher.resolverLeyendaPorServicio(
+                producto.getProductId(),
+                producto.getName(),
+                meta.servicio(),
+                meta.idServicio(),
+                meta.tipoFront(),
+                producto.getLegend()
+        );
         return new GestoPagoCatalogProductResponse(
                 producto.getId(),
                 producto.getProductId(),
@@ -350,32 +382,62 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
                 meta.servicio(),
                 meta.idServicio(),
                 meta.tipoFront(),
-                producto.getLegend(),
+                leyendaResuelta,
                 GestoPagoLogoUrl.construirSeguro(logoBaseUrl, meta.idServicio(), producto.getProductId())
         );
     }
 
     private Optional<List<GestoPagoCatalogProduct>> intentarEnriquecerDesdeExterno() {
         try {
-            String token = obtenerTokenActual();
-            GestoPagoProductXmlResponse response = productsClient.getProductListXml(
-                    "Bearer " + token,
-                    apiKey,
-                    "application/xml"
-            );
+            GestoPagoProductXmlResponse response = obtenerProductosXmlConReintento();
             List<GestoPagoProductXmlItem> items = response != null ? response.getItems() : List.of();
             if (items.isEmpty()) {
                 return Optional.empty();
             }
             List<GestoPagoCatalogProduct> productos = mapXmlToEntity(items);
-            catalogRepository.deleteAllInBatch();
-            catalogRepository.saveAll(productos);
+            reemplazarCatalogoEnBd(productos);
             log.info("Catálogo local enriquecido automáticamente con {} productos desde GestoPago.", productos.size());
             return Optional.of(productos);
         } catch (Exception ex) {
             log.warn("No fue posible enriquecer el catálogo local desde GestoPago: '{}'. Se mantiene caché local.",
                     ex.getMessage());
             return Optional.empty();
+        }
+    }
+
+    private void reemplazarCatalogoEnBd(List<GestoPagoCatalogProduct> productos) {
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> {
+                catalogRepository.deleteAllInBatch();
+                catalogRepository.saveAll(productos);
+            });
+            return;
+        }
+        catalogRepository.deleteAllInBatch();
+        catalogRepository.saveAll(productos);
+    }
+
+    private GestoPagoProductXmlResponse obtenerProductosXmlConReintento() {
+        String token = obtenerTokenActual();
+        try {
+            return productsClient.getProductListXml(
+                    "Bearer " + token,
+                    apiKey,
+                    "application/xml"
+            );
+        } catch (FeignException ex) {
+            if (ex.status() == HttpStatus.UNAUTHORIZED.value() || ex.status() == HttpStatus.FORBIDDEN.value()) {
+                log.warn("Token GestoPago rechazado (HTTP {}) al consultar catálogo. Renovando token y reintentando...",
+                        ex.status());
+                tokenService.renovarToken();
+                String nuevoToken = obtenerTokenActual();
+                return productsClient.getProductListXml(
+                        "Bearer " + nuevoToken,
+                        apiKey,
+                        "application/xml"
+                );
+            }
+            throw ex;
         }
     }
 
@@ -414,15 +476,31 @@ public class GestoPagoCatalogServiceImpl implements GestoPagoCatalogService {
         List<GestoPagoCatalogProduct> productos = new ArrayList<>();
         for (GestoPagoProductXmlItem item : items) {
             GestoPagoCatalogProduct entity = new GestoPagoCatalogProduct();
-            entity.setProductId(item.getIdProducto() != null ? item.getIdProducto() : item.getIdServicio());
-            entity.setCode(item.getIdProducto() != null ? item.getIdProducto() : item.getIdServicio());
-            entity.setName(item.getProducto() != null ? item.getProducto() : item.getServicio());
+            String productId = item.getIdProducto() != null ? item.getIdProducto() : item.getIdServicio();
+            String nombre = item.getProducto() != null ? item.getProducto() : item.getServicio();
+            GestoPagoCatalogEnricher.CatalogMetadata meta = GestoPagoCatalogEnricher.enriquecer(
+                    item.getIdProducto(),
+                    nombre,
+                    item.getServicio(),
+                    item.getIdServicio(),
+                    item.getTipoFront()
+            );
+            entity.setProductId(productId);
+            entity.setCode(productId);
+            entity.setName(nombre);
             entity.setPrice(item.getPrecio());
             entity.setActive(true);
-            entity.setServicio(item.getServicio());
-            entity.setIdServicio(item.getIdServicio());
-            entity.setTipoFront(item.getTipoFront());
-            entity.setLegend(item.getLegend() != null ? item.getLegend().trim() : null);
+            entity.setServicio(meta.servicio());
+            entity.setIdServicio(meta.idServicio());
+            entity.setTipoFront(meta.tipoFront());
+            entity.setLegend(GestoPagoCatalogEnricher.resolverLeyendaPorServicio(
+                    productId,
+                    nombre,
+                    meta.servicio(),
+                    meta.idServicio(),
+                    meta.tipoFront(),
+                    item.getLegend()
+            ));
             productos.add(entity);
         }
         return productos;
